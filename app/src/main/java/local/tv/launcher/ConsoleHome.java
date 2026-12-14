@@ -1,5 +1,6 @@
 package local.tv.launcher;
 
+import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
@@ -36,10 +37,11 @@ final class ConsoleHome extends FrameLayout {
   private final NativeCardAdapter adapter;
   private final ImageView art, previousArt;
   private final FrameLayout scenery;
-  private final ObjectAnimator drift;
+  private final AnimatorSet drift = new AnimatorSet();
   private boolean active;
   private final TextView label, empty;
   private final List<String> keys = new ArrayList<>();
+  private final List<View> frames = new ArrayList<>();
   private final List<ImageView> tiles = new ArrayList<>();
   private String selected = WATCH, displayed = "", lastWatch, backdrop = "";
   private boolean pending, released;
@@ -58,6 +60,8 @@ final class ConsoleHome extends FrameLayout {
       Consumer<String> selectApp,
       Runnable header) {
     super(ui.context);
+    // The focus frames extend beyond the rail and each RecyclerView item.
+    setClipChildren(false);
     this.ui = ui;
     this.images = images;
     this.activate = activate;
@@ -67,49 +71,20 @@ final class ConsoleHome extends FrameLayout {
         new GradientDrawable(
             GradientDrawable.Orientation.BL_TR, new int[] {0xff03091a, 0xff112e56, 0xff24759a}));
     scenery = new FrameLayout(getContext());
-    // Cache static curves and artwork so the GPU only moves one texture between changes.
+    // Cache the artwork separately from the two moving light layers.
     scenery.setLayerType(LAYER_TYPE_HARDWARE, null);
     addView(scenery, new LayoutParams(-1, -1));
     // Transform the whole background layer. The rail and captions keep their screen coordinates.
-    drift =
+    ObjectAnimator pan =
         ObjectAnimator.ofPropertyValuesHolder(
             scenery,
             PropertyValuesHolder.ofFloat(View.SCALE_X, 1.09f, 1.17f),
             PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.09f, 1.17f),
             PropertyValuesHolder.ofFloat(View.TRANSLATION_X, -ui.px(73), ui.px(95)),
             PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, ui.px(27), -ui.px(44)));
-    drift.setDuration(16000);
-    drift.setRepeatMode(ValueAnimator.REVERSE);
-    drift.setRepeatCount(ValueAnimator.INFINITE);
-    scenery.addView(
-        new View(getContext()) {
-          private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-          private final Path line = new Path();
-          private final java.util.Random random = new java.util.Random(41);
-
-          @Override
-          protected void onDraw(Canvas c) {
-            c.scale(ui.scale, ui.scale);
-
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(0x22b2e6ff);
-            paint.setStrokeWidth(1.5f);
-
-            for (int i = 0; i < 55; i++) {
-              line.reset();
-              line.moveTo(0, 370 + i * 5);
-              line.cubicTo(700, 120 + i * 6, 1300, 1100 - i * 10, 2000, 60 + i * 4);
-              c.drawPath(line, paint);
-            }
-            random.setSeed(41);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x72ffffff);
-            for (int i = 0; i < 290; i++)
-              c.drawCircle(
-                  random.nextInt(1920), random.nextInt(900), random.nextFloat() * 2.8f, paint);
-          }
-        },
-        new LayoutParams(-1, -1));
+    pan.setDuration(16000);
+    pan.setRepeatMode(ValueAnimator.REVERSE);
+    pan.setRepeatCount(ValueAnimator.INFINITE);
     art = artLayer();
     previousArt = artLayer();
     View shade = new View(getContext());
@@ -118,6 +93,7 @@ final class ConsoleHome extends FrameLayout {
             GradientDrawable.Orientation.TOP_BOTTOM,
             new int[] {0xb0000612, 0x50071021, 0xff040914}));
     addView(shade, new LayoutParams(-1, -1));
+    drift.playTogether(pan, ribbon(false), ribbon(true));
     place(ui.text("Fudge TV", 38, Color.WHITE), 102, 29, -2, -2);
     TextClock clock = new TextClock(getContext());
     clock.setTypeface(ui.font);
@@ -134,6 +110,7 @@ final class ConsoleHome extends FrameLayout {
     layout = new LinearLayoutManager(getContext(), RecyclerView.HORIZONTAL, false);
     cards.setLayoutManager(layout);
     cards.setClipToPadding(false);
+    cards.setClipChildren(false);
     cards.setPadding(ui.px(102), 0, ui.px(80), 0);
     cards.setItemAnimator(null);
     cards.setOverScrollMode(OVER_SCROLL_NEVER);
@@ -153,6 +130,67 @@ final class ConsoleHome extends FrameLayout {
     place(cards, 0, 463, 1920, 496);
     empty = ui.text("", 32, Color.WHITE);
     place(empty, 102, 625, 1630, -2);
+  }
+
+  // Draw the fine strands once. Only texture transforms change during idle animation.
+  private ObjectAnimator ribbon(boolean near) {
+    View silk =
+        new View(getContext()) {
+          private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+          private final Path line = new Path();
+          private final android.graphics.LinearGradient light =
+              new android.graphics.LinearGradient(
+                  0,
+                  0,
+                  2400,
+                  0,
+                  near
+                      ? new int[] {0x006deafa, 0x702a92ff, 0xca98ffff, 0x805876ff, 0x006c61ff}
+                      : new int[] {0x00ac77ff, 0x806361ed, 0x987692ff, 0xc6f49dff, 0x00a560ff},
+                  null,
+                  android.graphics.Shader.TileMode.CLAMP);
+
+          @Override
+          protected void onDraw(Canvas c) {
+            c.scale(ui.scale, ui.scale);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setShader(light);
+            for (int i = 0; i <= 160; i++) {
+              float t = i / 160f;
+              line.reset();
+              if (near) {
+                line.moveTo(0, 420 + 130 * t);
+                line.cubicTo(770, 560 - 530 * t, 1350, 440 + 220 * t, 2400, 45 + 380 * t);
+              } else {
+                line.moveTo(0, 100 + 340 * t);
+                line.cubicTo(920, 690 - 280 * t, 1400, 50 + 480 * t, 2400, 370 - 280 * t);
+              }
+              float intensity = (1 - t) * (1 - t);
+              paint.setStrokeWidth(5);
+              paint.setAlpha((int) (20 * intensity));
+              c.drawPath(line, paint);
+              if (i % 5 == 0) {
+                paint.setStrokeWidth(i == 0 ? 1.8f : 1);
+                paint.setAlpha((int) ((i == 0 ? 165 : 62) * intensity));
+                c.drawPath(line, paint);
+              }
+            }
+          }
+        };
+    silk.setLayerType(LAYER_TYPE_HARDWARE, null);
+    place(silk, -240, 80, 2400, 680);
+    int distance = ui.px(190) * (near ? 1 : -1);
+    ObjectAnimator wave =
+        ObjectAnimator.ofPropertyValuesHolder(
+            silk,
+            PropertyValuesHolder.ofFloat(View.TRANSLATION_X, -distance, distance),
+            PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, distance * .20f, -distance * .22f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, near ? .78f : 1.16f, near ? 1.2f : .72f),
+            PropertyValuesHolder.ofFloat(View.ROTATION, near ? -3 : 5, near ? 4 : -4));
+    wave.setDuration(near ? 8900 : 13700);
+    wave.setRepeatMode(ValueAnimator.REVERSE);
+    wave.setRepeatCount(ValueAnimator.INFINITE);
+    return wave;
   }
 
   private ImageView artLayer() {
@@ -189,7 +227,7 @@ final class ConsoleHome extends FrameLayout {
 
   private void place(View v, int x, int y, int w, int h) {
     LayoutParams lp = new LayoutParams(w < 0 ? w : ui.px(w), h < 0 ? h : ui.px(h));
-    lp.leftMargin = x == 0 ? 0 : ui.px(x);
+    lp.leftMargin = Math.round(x * ui.scale);
     lp.topMargin = ui.px(y);
     addView(v, lp);
   }
@@ -237,10 +275,17 @@ final class ConsoleHome extends FrameLayout {
       String watchMessage,
       String appMessage,
       String discoverMessage) {
+    // Keep the remaining apps in their existing recency order without mutating Classic.
+    List<NativeCard> ordered = new ArrayList<>();
+    for (NativeCard app : apps) {
+      if (!app.enabled) continue;
+      if ("com.stremio.one".equals(app.app.id)) ordered.add(0, app);
+      else ordered.add(app);
+    }
     List<String> next = new ArrayList<>();
     next.add(WATCH);
-    for (NativeCard card : apps) if (card.enabled) next.add(card.app.id);
     next.add(DISCOVER);
+    for (NativeCard card : ordered) next.add(card.app.id);
     next.add(INPUTS);
     if (!next.equals(keys)) {
       boolean focused = rail.hasFocus();
@@ -248,9 +293,10 @@ final class ConsoleHome extends FrameLayout {
       rail.removeAllViews();
       keys.clear();
       tiles.clear();
+      frames.clear();
       addTile(WATCH, "Continue Watching", null, R.drawable.continue_icon);
-      for (NativeCard app : apps) if (app.enabled) addTile(app.app.id, app.title, app, 0);
       addTile(DISCOVER, "Discover", null, R.drawable.discover_icon);
+      for (NativeCard app : ordered) addTile(app.app.id, app.title, app, 0);
       addTile(INPUTS, "Inputs & controls", null, R.drawable.inputs_icon);
       positionTiles(true);
       if (focused) focusRail();
@@ -312,9 +358,12 @@ final class ConsoleHome extends FrameLayout {
     tile.setPivotX(0);
     tile.setPivotY(0);
     GradientDrawable surface = ui.surface(0xff152544, 19);
-    if (WATCH.equals(key)) {
+    if (WATCH.equals(key) || DISCOVER.equals(key)) {
       surface.setOrientation(GradientDrawable.Orientation.TL_BR);
-      surface.setColors(new int[] {0xff08c6ea, 0xff3259ed, 0xff7928ce});
+      surface.setColors(
+          DISCOVER.equals(key)
+              ? new int[] {0xff21bcae, 0xff0878a6, 0xff172578}
+              : new int[] {0xff08c6ea, 0xff3259ed, 0xff7928ce});
     }
     tile.setBackground(surface);
     tile.setClipToOutline(true);
@@ -325,9 +374,18 @@ final class ConsoleHome extends FrameLayout {
           if (app == null) enter();
           else activate.accept(app);
         });
+    View frame = ui.consoleFrame(19, 6, 2);
+    int edge = ui.px(6);
+    frame.setPivotX(edge);
+    frame.setPivotY(edge);
+    LayoutParams bounds = new LayoutParams(ui.px(123) + 2 * edge, ui.px(123) + 2 * edge);
+    bounds.leftMargin = index * ui.px(147) - edge;
+    bounds.topMargin = -edge;
+    rail.addView(frame, bounds);
+    frames.add(frame);
     tile.setOnFocusChangeListener(
         (v, focus) -> {
-          tile.setForeground(focus ? ui.focusOutline() : null);
+          frame.setVisibility(focus ? VISIBLE : INVISIBLE);
           if (!focus) return;
           pending = false;
           selected = key;
@@ -343,8 +401,12 @@ final class ConsoleHome extends FrameLayout {
 
   private void positionTiles(boolean instant) {
     int pos = keys.indexOf(selected);
-    for (int i = 0; i < tiles.size(); i++)
-      NativeUi.move(tiles.get(i), i > pos ? ui.px(69) : 0, i == pos ? 192f / 123 : 1, instant);
+    for (int i = 0; i < tiles.size(); i++) {
+      int shift = i > pos ? ui.px(69) : 0;
+      float scale = i == pos ? 192f / 123 : 1;
+      NativeUi.move(tiles.get(i), shift, scale, instant);
+      NativeUi.move(frames.get(i), shift, scale, instant);
+    }
     label.setText(tiles.get(pos).getContentDescription());
     NativeUi.move(label, pos * ui.px(147), 1, instant);
   }

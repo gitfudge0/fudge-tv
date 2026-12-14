@@ -161,6 +161,24 @@ final class NativeUi {
     return drawable;
   }
 
+  // Keep the frame outside the clipped image, with a dark gap even on white artwork.
+  View consoleFrame(int radius, int gap, int stroke) {
+    View frame = new View(context);
+    GradientDrawable rim = surface(Color.WHITE, radius + gap);
+    rim.setOrientation(GradientDrawable.Orientation.TL_BR);
+    rim.setColors(new int[] {0xffffffff, 0xff9aeaff, 0xffbcb2ff});
+    android.graphics.drawable.LayerDrawable layers =
+        new android.graphics.drawable.LayerDrawable(
+            new android.graphics.drawable.Drawable[] {
+              rim, surface(0xff080f20, radius + gap - stroke)
+            });
+    int inset = px(stroke);
+    layers.setLayerInset(1, inset, inset, inset, inset);
+    frame.setBackground(layers);
+    frame.setVisibility(View.INVISIBLE);
+    return frame;
+  }
+
   GradientDrawable focusOutline() {
     GradientDrawable drawable = surface(Color.TRANSPARENT, 12);
     drawable.setStroke(px(4), 0xfff0eee9);

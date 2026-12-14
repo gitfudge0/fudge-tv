@@ -284,6 +284,17 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
     artwork.addView(art, imageLayout);
     FrameLayout.LayoutParams artLayout = new FrameLayout.LayoutParams(width(), artHeight());
     artLayout.topMargin = classic() ? reservedArtHeight() - artHeight() : ui.px(8);
+    View frame = null;
+    if (console) {
+      artLayout.topMargin = ui.px(17);
+      frame = ui.consoleFrame(12, 9, 4);
+      int edge = ui.px(9);
+      FrameLayout.LayoutParams bounds =
+          new FrameLayout.LayoutParams(width() + 2 * edge, artHeight() + 2 * edge);
+      bounds.leftMargin = -edge;
+      bounds.topMargin = artLayout.topMargin - edge;
+      card.addView(frame, bounds);
+    }
     card.addView(artwork, artLayout);
     artwork.setPivotX(classic() ? 0 : width() / 2f);
     artwork.setPivotY(classic() ? artHeight() : artHeight() / 2f);
@@ -380,7 +391,7 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
     markerLayout.bottomMargin = ui.px(2);
     card.addView(marker, markerLayout);
     marker.setVisibility(View.GONE);
-    return new Holder(card, artwork, art, title, subtitle, tag, progress, marker);
+    return new Holder(card, artwork, art, title, subtitle, tag, progress, marker, frame);
   }
 
   @Override
@@ -457,6 +468,7 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
                 });
           } else {
             holder.artwork.setForeground(null);
+            if (holder.frame != null) holder.frame.setVisibility(View.INVISIBLE);
             holder.artwork.setElevation(0);
             NativeUi.move(holder.artwork, 0, 1f, instant);
             // The parent can still report focus while Android dispatches this child blur.
@@ -555,8 +567,11 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
             : 0;
     NativeUi.move(holder.itemView, shift, 1, immediate || instant);
     NativeUi.move(holder.artwork, 0, focused ? focusScale() : 1, immediate || instant);
-    holder.artwork.setElevation(focused ? ui.px(18) : 0);
-    holder.artwork.setForeground(focused && !classic() ? ui.focusOutline() : null);
+    holder.artwork.setElevation(focused && !console ? ui.px(18) : 0);
+    if (holder.frame != null) {
+      holder.frame.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
+      NativeUi.move(holder.frame, 0, focused ? focusScale() : 1, immediate || instant);
+    } else holder.artwork.setForeground(focused && !classic() ? ui.focusOutline() : null);
     applySelection(holder, immediate);
   }
 
@@ -719,7 +734,7 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
     final ImageView art;
     final TextView title, subtitle, tag;
     final ProgressBar progress;
-    final View marker;
+    final View marker, frame;
     NativeCard card;
     boolean selected;
     ValueAnimator selectionMotion, progressMotion, revealMotion;
@@ -732,7 +747,8 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
         TextView subtitle,
         TextView tag,
         ProgressBar progress,
-        View marker) {
+        View marker,
+        View frame) {
       super(view);
       this.artwork = artwork;
       this.art = art;
@@ -741,6 +757,7 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
       this.tag = tag;
       this.progress = progress;
       this.marker = marker;
+      this.frame = frame;
     }
   }
 }
