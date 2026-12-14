@@ -15,6 +15,28 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public class NativeMotionTest {
   @Test
+  public void freshAppearanceStartsOnContinueWatchingInConsole() {
+    Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+    NativeUiTestActivity activity =
+        (NativeUiTestActivity)
+            instrumentation.startActivitySync(
+                new Intent(instrumentation.getTargetContext(), NativeUiTestActivity.class)
+                    .putExtra("freshAppearance", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    try {
+      instrumentation.waitForIdleSync();
+      instrumentation.runOnMainSync(
+          () -> {
+            ConsoleHome console = (ConsoleHome) field(activity.home, "console");
+            assertNotNull(console);
+            assertEquals("Continue Watching", console.findFocus().getContentDescription());
+          });
+    } finally {
+      instrumentation.runOnMainSync(activity::finish);
+    }
+  }
+
+  @Test
   public void themeSwitchReturnsToClassicWithoutRestarting() {
     Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     NativeUiTestActivity activity =
@@ -23,7 +45,7 @@ public class NativeMotionTest {
                 new Intent(instrumentation.getTargetContext(), NativeUiTestActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     android.content.SharedPreferences prefs =
-        activity.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE);
+        activity.getSharedPreferences("fixture-appearance", android.content.Context.MODE_PRIVATE);
     boolean original = prefs.getBoolean("console", false);
     try {
       instrumentation.runOnMainSync(

@@ -108,10 +108,22 @@ final class NativeHomeView extends FrameLayout {
   }
 
   NativeHomeView(Context context, NativeImages images, Listener listener) {
+    this(
+        context,
+        images,
+        listener,
+        context.getSharedPreferences("appearance", Context.MODE_PRIVATE));
+  }
+
+  NativeHomeView(
+      Context context,
+      NativeImages images,
+      Listener listener,
+      android.content.SharedPreferences appearance) {
     super(context);
     setId(R.id.native_home);
     this.ui = new NativeUi(context);
-    appearance = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
+    this.appearance = appearance;
     this.images = images;
     this.listener = listener;
     setBackgroundColor(NativeUi.BACKGROUND);
@@ -238,7 +250,7 @@ final class NativeHomeView extends FrameLayout {
     navLayout.topMargin = ui.px(26);
     addView(nav, navLayout);
     nav.setElevation(ui.px(15));
-    configureTheme(appearance.getBoolean("console", false));
+    configureTheme(appearance.getBoolean("console", true));
     renderHome();
     updateNavigationSelection();
     getViewTreeObserver()

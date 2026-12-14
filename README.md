@@ -10,8 +10,8 @@ A native Android TV launcher with Continue Watching, your installed apps, shared
 
 Open **Settings → Theme** to switch layouts. The choice is saved on this device.
 
-- **Classic** keeps the original stacked rows and is the default.
-- **Console** puts Continue Watching first in the app rail, followed by installed streaming apps, Discover and Inputs. Move down to browse portrait cards or press OK on an installed app to launch it. Up or Back returns to the rail. When an app has no shared recommendations, its cards show labeled Cinemeta picks.
+- **Classic** keeps the original stacked rows.
+- **Console** is the default unless you’ve saved another choice. The rail starts with Continue Watching and Discover, followed by Stremio if installed, other streaming apps and Inputs. Move down to browse portrait cards or press OK on an installed app to launch it. Up or Back returns to the rail. When an app has no shared recommendations, its cards show labeled Cinemeta picks.
 
 Shared history and app recommendations depend on TV listings access. Open **Settings → TV controls & data access → TV listings permission** to request it.
 

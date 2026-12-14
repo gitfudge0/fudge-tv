@@ -34,7 +34,14 @@ public class NativeUiTestActivity extends Activity implements NativeHomeView.Lis
     images =
         new NativeImages(
             this, new File(getCacheDir(), "ui-fixture-art"), uri -> data.toByteArray());
-    home = new NativeHomeView(this, images, this);
+    // Most motion fixtures exercise the stacked Classic rows. Keep them isolated from real
+    // settings.
+    android.content.SharedPreferences prefs =
+        getSharedPreferences("fixture-appearance", MODE_PRIVATE);
+    if (getIntent().getBooleanExtra("freshAppearance", false))
+      prefs.edit().remove("console").apply();
+    else prefs.edit().putBoolean("console", false).apply();
+    home = new NativeHomeView(this, images, this, prefs);
     setContentView(home);
     home.renderSnapshot(fixtureSnapshot());
     home.renderCatalog(fixtureCatalog());
