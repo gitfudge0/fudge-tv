@@ -1,7 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-    <path android:strokeWidth="2.7" android:strokeLineCap="round"
-        android:strokeLineJoin="round" android:strokeColor="#FFFFFF"
-        android:pathData="M24,8 A16,16 0,1 1,8.8,29 M17,10 L22,8 M21,17 L31,24 L21,31 Z" />
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <!-- Playback progress, with the play mark optically centered inside the ring. -->
+    <path android:strokeWidth="5.5" android:strokeColor="#44FFFFFF"
+        android:pathData="M48,18 A30,30 0,1 1,48,78 A30,30 0,1 1,48,18" />
+    <path android:strokeWidth="5.5" android:strokeLineCap="round"
+        android:strokeColor="#FFFFFF"
+        android:pathData="M48,18 A30,30 0,1 1,20.81,35.32" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M39,35 C39,32.8 41.4,31.6 43.3,32.8 L63,45.5 C64.9,46.7 64.9,49.3 63,50.5 L43.3,63.2 C41.4,64.4 39,63.2 39,61 Z" />
 </vector>

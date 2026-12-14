@@ -273,6 +273,7 @@ final class NativeHomeView extends FrameLayout {
                 renderHome();
               },
               () -> homeButton.requestFocus());
+      console.setActive(active);
       addView(console, indexOfChild(homeRows) + 1, new FrameLayout.LayoutParams(-1, -1));
     } else if (!useConsole && console != null) {
       console.release();

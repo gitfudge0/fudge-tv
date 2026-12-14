@@ -1,10 +1,12 @@
 package local.tv.launcher;
 
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.view.KeyEvent;
 import android.view.View;
@@ -32,7 +34,10 @@ final class ConsoleHome extends FrameLayout {
   private final RecyclerView cards;
   private final LinearLayoutManager layout;
   private final NativeCardAdapter adapter;
-  private final ImageView art;
+  private final ImageView art, previousArt;
+  private final FrameLayout scenery;
+  private final ObjectAnimator drift;
+  private boolean active;
   private final TextView label, empty;
   private final List<String> keys = new ArrayList<>();
   private final List<ImageView> tiles = new ArrayList<>();
@@ -61,7 +66,22 @@ final class ConsoleHome extends FrameLayout {
     setBackground(
         new GradientDrawable(
             GradientDrawable.Orientation.BL_TR, new int[] {0xff03091a, 0xff112e56, 0xff24759a}));
-    addView(
+    scenery = new FrameLayout(getContext());
+    // Cache static curves and artwork so the GPU only moves one texture between changes.
+    scenery.setLayerType(LAYER_TYPE_HARDWARE, null);
+    addView(scenery, new LayoutParams(-1, -1));
+    // Transform the whole background layer. The rail and captions keep their screen coordinates.
+    drift =
+        ObjectAnimator.ofPropertyValuesHolder(
+            scenery,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 1.09f, 1.17f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.09f, 1.17f),
+            PropertyValuesHolder.ofFloat(View.TRANSLATION_X, -ui.px(73), ui.px(95)),
+            PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, ui.px(27), -ui.px(44)));
+    drift.setDuration(16000);
+    drift.setRepeatMode(ValueAnimator.REVERSE);
+    drift.setRepeatCount(ValueAnimator.INFINITE);
+    scenery.addView(
         new View(getContext()) {
           private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
           private final Path line = new Path();
@@ -90,12 +110,8 @@ final class ConsoleHome extends FrameLayout {
           }
         },
         new LayoutParams(-1, -1));
-    art = new ImageView(getContext());
-    art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    art.setRenderEffect(
-        android.graphics.RenderEffect.createBlurEffect(
-            ui.px(19), ui.px(19), Shader.TileMode.CLAMP));
-    addView(art, new LayoutParams(-1, -1));
+    art = artLayer();
+    previousArt = artLayer();
     View shade = new View(getContext());
     shade.setBackground(
         new GradientDrawable(
@@ -139,6 +155,38 @@ final class ConsoleHome extends FrameLayout {
     place(empty, 102, 625, 1630, -2);
   }
 
+  private ImageView artLayer() {
+    ImageView layer = new ImageView(getContext());
+    layer.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    scenery.addView(layer, new LayoutParams(-1, -1));
+    return layer;
+  }
+
+  @Override
+  public void onVisibilityAggregated(boolean visible) {
+    super.onVisibilityAggregated(visible);
+    updateDrift(visible && hasWindowFocus());
+  }
+
+  @Override
+  public void onWindowFocusChanged(boolean focused) {
+    super.onWindowFocusChanged(focused);
+    updateDrift(focused && isShown());
+  }
+
+  private void updateDrift(boolean visible) {
+    if (released || !active || NativeUi.reducedMotion()) {
+      drift.cancel();
+      scenery.setScaleX(1);
+      scenery.setScaleY(1);
+      scenery.setTranslationX(0);
+      scenery.setTranslationY(0);
+    } else if (!visible) {
+      if (drift.isRunning()) drift.pause();
+    } else if (drift.isPaused()) drift.resume();
+    else if (!drift.isStarted()) drift.start();
+  }
+
   private void place(View v, int x, int y, int w, int h) {
     LayoutParams lp = new LayoutParams(w < 0 ? w : ui.px(w), h < 0 ? h : ui.px(h));
     lp.leftMargin = x == 0 ? 0 : ui.px(x);
@@ -152,18 +200,31 @@ final class ConsoleHome extends FrameLayout {
     if (uri.equals(backdrop)) return;
     backdrop = uri;
     removeCallbacks(loadArt);
-    if (uri.isEmpty()) {
-      images.clear(art);
-      art.setImageDrawable(null);
-    } else postDelayed(loadArt, 140);
+    if (uri.isEmpty()) loadArtwork();
+    else postDelayed(loadArt, 140);
   }
 
   private final Runnable loadArt = this::loadArtwork;
 
   private void loadArtwork() {
+    if (art.getDrawable() != null && active && isShown() && !NativeUi.reducedMotion()) {
+      previousArt.animate().cancel();
+      previousArt.setImageDrawable(art.getDrawable());
+      previousArt.setAlpha(art.getAlpha());
+      previousArt
+          .animate()
+          .alpha(0)
+          .setDuration(440)
+          .withEndAction(() -> previousArt.setImageDrawable(null))
+          .start();
+    } else if (NativeUi.reducedMotion()) {
+      previousArt.animate().cancel();
+      previousArt.setImageDrawable(null);
+    }
     images.clear(art);
     art.setImageDrawable(null);
-    images.load(art, backdrop, ui.px(640), ui.px(360));
+    // Bilinear upscaling softens this low-resolution preview without a per-frame blur pass.
+    if (!backdrop.isEmpty()) images.load(art, backdrop, 42, 24);
   }
 
   void render(
@@ -250,7 +311,12 @@ final class ConsoleHome extends FrameLayout {
     tile.setScaleType(ImageView.ScaleType.FIT_CENTER);
     tile.setPivotX(0);
     tile.setPivotY(0);
-    tile.setBackground(ui.surface(WATCH.equals(key) ? 0xff236bd9 : 0xff152544, 19));
+    GradientDrawable surface = ui.surface(0xff152544, 19);
+    if (WATCH.equals(key)) {
+      surface.setOrientation(GradientDrawable.Orientation.TL_BR);
+      surface.setColors(new int[] {0xff08c6ea, 0xff3259ed, 0xff7928ce});
+    }
+    tile.setBackground(surface);
     tile.setClipToOutline(true);
     if (app != null) images.showApp(tile, app.app, true);
     else tile.setImageResource(icon);
@@ -378,12 +444,17 @@ final class ConsoleHome extends FrameLayout {
   }
 
   void setActive(boolean active) {
+    this.active = active;
+    updateDrift(isShown() && hasWindowFocus());
     adapter.setInstant(!active);
     if (!active) pending = false;
   }
 
   void release() {
     released = true;
+    drift.cancel();
+    previousArt.animate().cancel();
+    previousArt.setImageDrawable(null);
     pending = false;
     removeCallbacks(changeSource);
     removeCallbacks(loadArt);
