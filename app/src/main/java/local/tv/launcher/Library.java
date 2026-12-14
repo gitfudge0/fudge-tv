@@ -107,8 +107,9 @@ final class Library {
       App app = new App(id, Policy.LABELS[i], launch);
       app.recent = Math.max(history.getLong(id, 0L), usage.getOrDefault(id, 0L));
       try {
+        app.icon = pm.getApplicationIcon(id);
         app.banner = pm.getApplicationBanner(id);
-        if (app.banner == null) app.banner = pm.getApplicationIcon(id);
+        if (app.banner == null) app.banner = app.icon;
       } catch (PackageManager.NameNotFoundException ignored) {
       }
       result.apps.add(app);

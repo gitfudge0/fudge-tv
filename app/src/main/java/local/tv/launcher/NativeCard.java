@@ -153,6 +153,18 @@ final class NativeCard {
         -1);
   }
 
+  String consoleSubtitle() {
+    if (item != null) return subtitle.isEmpty() ? "Cinemeta" : "Cinemeta · " + subtitle;
+    if (kind != Kind.WATCH || subtitle == null) return subtitle;
+    String compact =
+        subtitle.replace("Season ", "S").replace(" · Episode ", " E").replace("Episode ", "E");
+    int minutes = compact.indexOf(" min left");
+    int separator = minutes < 0 ? -1 : compact.lastIndexOf(" · ", minutes);
+    return separator < 0
+        ? compact
+        : compact.substring(0, separator) + "\n" + compact.substring(separator + 3);
+  }
+
   static String firstArt(JSONObject item, String preferred, String fallback) {
     String value = item.optString(preferred);
     return value.isEmpty() ? item.optString(fallback) : value;

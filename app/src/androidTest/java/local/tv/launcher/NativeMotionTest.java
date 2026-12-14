@@ -15,6 +15,48 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public class NativeMotionTest {
   @Test
+  public void themeSwitchReturnsToClassicWithoutRestarting() {
+    Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+    NativeUiTestActivity activity =
+        (NativeUiTestActivity)
+            instrumentation.startActivitySync(
+                new Intent(instrumentation.getTargetContext(), NativeUiTestActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    android.content.SharedPreferences prefs =
+        activity.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE);
+    boolean original = prefs.getBoolean("console", false);
+    try {
+      instrumentation.runOnMainSync(
+          () -> {
+            NativeHomeView home = activity.home;
+            home.showSettings();
+            action(
+                    (View) field(home, "dialogPanel"),
+                    "Theme · " + (original ? "Console" : "Classic"))
+                .performClick();
+            action((View) field(home, "dialogPanel"), original ? "Console · Current" : "Console")
+                .performClick();
+            assertTrue(prefs.getBoolean("console", false));
+            assertEquals(View.GONE, home.findViewById(R.id.home_rows).getVisibility());
+            ConsoleHome console = (ConsoleHome) field(home, "console");
+            assertEquals("Continue Watching", console.findFocus().getContentDescription());
+            NativeCardAdapter cards = (NativeCardAdapter) field(console, "adapter");
+            assertTrue(cards.artHeight() > cards.width());
+            assertEquals("watch:0", cards.getCurrentList().get(0).id);
+            home.showSettings();
+            action((View) field(home, "dialogPanel"), "Theme · Console").performClick();
+            action((View) field(home, "dialogPanel"), "Classic").performClick();
+            assertFalse(prefs.getBoolean("console", true));
+            assertNull(field(home, "console"));
+            assertTrue(home.findViewById(R.id.home_rows).isShown());
+          });
+    } finally {
+      prefs.edit().putBoolean("console", original).apply();
+      instrumentation.runOnMainSync(activity::finish);
+    }
+  }
+
+  @Test
   public void rapidReversalAndPauseSettleOnlyOnRequestedPage() {
     Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     NativeUiTestActivity activity =

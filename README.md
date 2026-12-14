@@ -6,6 +6,15 @@ A native Android TV launcher with Continue Watching, your installed apps, shared
 
 [Watch the 21-second intro](docs/intro.mp4) · Recorded on a real TV, without audio.
 
+## Themes
+
+Open **Settings → Theme** to switch layouts. The choice is saved on this device.
+
+- **Classic** keeps the original stacked rows and is the default.
+- **Console** puts Continue Watching first in the app rail, followed by installed streaming apps, Discover and Inputs. Move down to browse portrait cards or press OK on an installed app to launch it. Up or Back returns to the rail. When an app has no shared recommendations, its cards show labeled Cinemeta picks.
+
+Shared history and app recommendations depend on TV listings access. Open **Settings → TV controls & data access → TV listings permission** to request it.
+
 ## Build
 
 Requires Java 21, Python 3, Android SDK 35, and build-tools 35.0.0. Android 12 or newer is required on the TV.

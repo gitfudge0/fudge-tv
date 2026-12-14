@@ -65,6 +65,8 @@ final class NativeHomeView extends FrameLayout {
   }
 
   private final NativeUi ui;
+  private ConsoleHome console;
+  private final android.content.SharedPreferences appearance;
   private final NativeImages images;
   private final Listener listener;
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -109,6 +111,7 @@ final class NativeHomeView extends FrameLayout {
     super(context);
     setId(R.id.native_home);
     this.ui = new NativeUi(context);
+    appearance = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
     this.images = images;
     this.listener = listener;
     setBackgroundColor(NativeUi.BACKGROUND);
@@ -221,7 +224,7 @@ final class NativeHomeView extends FrameLayout {
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN
                 && event.getAction() == KeyEvent.ACTION_DOWN) {
               if (searchVisible) searchInput.requestFocus();
-              else homeAdapter.focusFirst(() -> homeButton.requestFocus());
+              else focusHomeContent();
               return true;
             }
             return false;
@@ -235,6 +238,7 @@ final class NativeHomeView extends FrameLayout {
     navLayout.topMargin = ui.px(26);
     addView(nav, navLayout);
     nav.setElevation(ui.px(15));
+    configureTheme(appearance.getBoolean("console", false));
     renderHome();
     updateNavigationSelection();
     getViewTreeObserver()
@@ -250,8 +254,45 @@ final class NativeHomeView extends FrameLayout {
 
   private boolean startupLayoutRequested, startupLayoutReady;
 
+  private void focusHomeContent() {
+    if (console != null) console.focusRail();
+    else homeAdapter.focusFirst(() -> homeButton.requestFocus());
+  }
+
+  private void configureTheme(boolean useConsole) {
+    if (useConsole && console == null) {
+      homeAdapter.cancelPendingFocus();
+      homeRows.setVisibility(GONE);
+      console =
+          new ConsoleHome(
+              ui,
+              images,
+              this::activateCard,
+              id -> {
+                selectedAppId = id;
+                renderHome();
+              },
+              () -> homeButton.requestFocus());
+      addView(console, indexOfChild(homeRows) + 1, new FrameLayout.LayoutParams(-1, -1));
+    } else if (!useConsole && console != null) {
+      console.release();
+      removeView(console);
+      console = null;
+      homeRows.setVisibility(VISIBLE);
+    }
+    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) nav.getLayoutParams();
+    lp.gravity = Gravity.TOP | (useConsole ? Gravity.END : Gravity.START);
+    lp.rightMargin = useConsole ? ui.px(272) : 0;
+    nav.setLayoutParams(lp);
+  }
+
   private void tryStartupFocus() {
     if (!startupFocusPending || released || !active || !hasWindowFocus()) return;
+    if (console != null) {
+      startupFocusPending = false;
+      focusHomeContent();
+      return;
+    }
     if (snapshot.apps.isEmpty() && snapshot.watchNextLoading || homeAdapter.hasPendingRows())
       return;
     if (!startupLayoutRequested) {
@@ -278,7 +319,7 @@ final class NativeHomeView extends FrameLayout {
       return;
     }
     if (!startupLayoutReady) return;
-    homeAdapter.focusFirst(() -> homeButton.requestFocus());
+    focusHomeContent();
     startupFocusPending = false;
     if (!initialRevealDone) {
       initialRevealDone = true;
@@ -297,7 +338,8 @@ final class NativeHomeView extends FrameLayout {
   }
 
   private void updateNavigationSelection() {
-    boolean settings = "settings".equals(dialogKind) || "apps".equals(dialogKind);
+    boolean settings =
+        "settings".equals(dialogKind) || "apps".equals(dialogKind) || "theme".equals(dialogKind);
     homeButton.setSelected(!searchVisible && !settings);
     searchButton.setSelected(searchVisible && !settings);
     settingsButton.setSelected(settings);
@@ -453,6 +495,20 @@ final class NativeHomeView extends FrameLayout {
       inputs.add(NativeCard.control("input-menu", "Inputs", "Open system input menu"));
     rows.add(
         new NativeRowAdapter.Row("inputs", "Inputs & controls", "", NativeCard.Kind.INPUT, inputs));
+    if (console != null) {
+      console.render(
+          apps,
+          watch,
+          selectedAppId,
+          recommendations,
+          discovery,
+          inputs,
+          snapshot.programStatus,
+          recommendationSource,
+          catalogMessage);
+      console.post(this::tryStartupFocus);
+      return;
+    }
     homeAdapter.submitList(rows);
     homeRows.post(this::tryStartupFocus);
   }
@@ -569,8 +625,9 @@ final class NativeHomeView extends FrameLayout {
 
   private void switchPage(boolean search) {
     int generation = ++pageMotionGeneration;
-    View incoming = search ? searchPage : homeRows;
-    View outgoing = search ? homeRows : searchPage;
+    View homePage = console == null ? homeRows : console;
+    View incoming = search ? searchPage : homePage;
+    View outgoing = search ? homePage : searchPage;
     incoming.animate().cancel();
     incoming.animate().withEndAction(null).setStartDelay(0);
     outgoing.animate().cancel();
@@ -622,7 +679,7 @@ final class NativeHomeView extends FrameLayout {
     updateNavigationSelection();
     if (changedPage) switchPage(false);
     homeRows.scrollToPosition(0);
-    homeAdapter.focusFirst(() -> homeButton.requestFocus());
+    focusHomeContent();
   }
 
   void showSearch() {
@@ -674,7 +731,8 @@ final class NativeHomeView extends FrameLayout {
       searchStatus.setAlpha(1);
       searchStatus.setTranslationY(0);
     }
-    homeAdapter.setActive(active);
+    if (console != null) console.setActive(active);
+    homeAdapter.setActive(active && console == null);
     searchAdapter.setActive(active);
     main.removeCallbacks(submitSearch);
     if (active && searchVisible && searchPending && submittedQuery.isEmpty())
@@ -686,6 +744,7 @@ final class NativeHomeView extends FrameLayout {
     setActive(false);
     main.removeCallbacksAndMessages(null);
     closeDialog(false);
+    if (console != null) console.release();
     homeRows.setAdapter(null);
     searchRows.setAdapter(null);
   }
@@ -893,6 +952,8 @@ final class NativeHomeView extends FrameLayout {
     content.addView(description);
     Button apps = ui.button("Your apps", this::showApps);
     content.addView(apps);
+    addDialogAction(
+        content, "Theme · " + (console == null ? "Classic" : "Console"), this::showThemes);
     addDialogAction(content, "TV controls & data access", listener::onControls);
     refreshButton =
         ui.button(
@@ -912,6 +973,33 @@ final class NativeHomeView extends FrameLayout {
     attribution.setPadding(0, ui.px(30), 0, 0);
     content.addView(attribution);
     showDialog(apps);
+  }
+
+  private void showThemes() {
+    LinearLayout content = dialogContent("theme");
+    content.addView(ui.text("Theme", 48, Color.WHITE));
+    Button classic =
+        ui.button(console == null ? "Classic · Current" : "Classic", () -> chooseTheme(false));
+    Button modern =
+        ui.button(console != null ? "Console · Current" : "Console", () -> chooseTheme(true));
+    addDialogButton(content, classic);
+    content.addView(
+        ui.text("Separate rows for watch history, apps and recommendations.", 22, NativeUi.MUTED));
+    addDialogButton(content, modern);
+    content.addView(
+        ui.text(
+            "Continue Watching sits beside your apps. Move down to browse titles.",
+            22,
+            NativeUi.MUTED));
+    showDialog(console == null ? classic : modern);
+  }
+
+  private void chooseTheme(boolean useConsole) {
+    appearance.edit().putBoolean("console", useConsole).apply();
+    configureTheme(useConsole);
+    homeAdapter.setActive(active && !useConsole);
+    renderHome();
+    showHome();
   }
 
   void setRefreshBusy(boolean busy) {
@@ -1005,7 +1093,7 @@ final class NativeHomeView extends FrameLayout {
     dialog.setOnKeyListener(
         (d, code, event) -> {
           if (code == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-            if ("apps".equals(dialogKind)) showSettings();
+            if ("apps".equals(dialogKind) || "theme".equals(dialogKind)) showSettings();
             else closeDialog(true);
             return true;
           }
@@ -1110,7 +1198,7 @@ final class NativeHomeView extends FrameLayout {
           if (returnFocus != null && returnFocus.isAttachedToWindow() && returnFocus.isFocusable())
             returnFocus.requestFocus();
           else if (searchVisible) searchInput.requestFocus();
-          else homeAdapter.focusFirst(() -> homeButton.requestFocus());
+          else focusHomeContent();
         };
     if (panel != null) panel.animate().cancel();
     if (restore && active && !released && panel != null && !NativeUi.reducedMotion()) {
@@ -1147,8 +1235,9 @@ final class NativeHomeView extends FrameLayout {
       searchButton.requestFocus();
       return true;
     }
+    if (!searchVisible && console != null && console.backToRail()) return true;
     if (!searchVisible && !homeButton.hasFocus()) {
-      scrollHomeToHeader();
+      if (console == null) scrollHomeToHeader();
       homeButton.requestFocus();
       return true;
     }

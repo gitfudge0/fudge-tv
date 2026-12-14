@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -21,6 +22,7 @@ import java.util.function.Consumer;
 /** RecyclerView owns focus and recycling; focus motion changes transforms, never row layout. */
 final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.Holder> {
   private final NativeUi ui;
+  private final boolean console;
   private final NativeImages images;
   private final Consumer<NativeCard> click;
   private final NativeCard.Kind kind;
@@ -165,6 +167,16 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
       NativeCard.Kind kind,
       RecyclerView row,
       Consumer<NativeCard> click) {
+    this(ui, images, kind, row, click, false);
+  }
+
+  NativeCardAdapter(
+      NativeUi ui,
+      NativeImages images,
+      NativeCard.Kind kind,
+      RecyclerView row,
+      Consumer<NativeCard> click,
+      boolean console) {
     super(
         new DiffUtil.ItemCallback<NativeCard>() {
           @Override
@@ -178,6 +190,7 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
           }
         });
     this.ui = ui;
+    this.console = console;
     this.images = images;
     this.kind = kind;
     this.row = row;
@@ -201,6 +214,7 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
   }
 
   int width() {
+    if (console) return ui.px(308);
     return ui.px(
         kind == NativeCard.Kind.APP
             ? 220
@@ -208,6 +222,7 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
   }
 
   int artHeight() {
+    if (console) return ui.px(462);
     return ui.px(
         kind == NativeCard.Kind.APP
             ? 124
@@ -277,20 +292,34 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
       shade.setBackground(
           new android.graphics.drawable.GradientDrawable(
               android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-              new int[] {0, 0x15000000, 0xcc000000}));
+              console
+                  ? new int[] {0, 0, 0x18030a14, 0xb0060a12, 0xf5060a12}
+                  : new int[] {0, 0x15000000, 0xcc000000}));
       artwork.addView(shade, new FrameLayout.LayoutParams(-1, -1));
     }
     TextView title =
         ui.text(
             "",
-            kind == NativeCard.Kind.APP ? 21 : classic() || kind == NativeCard.Kind.INPUT ? 22 : 25,
+            console
+                ? 28
+                : kind == NativeCard.Kind.APP
+                    ? 21
+                    : classic() || kind == NativeCard.Kind.INPUT ? 22 : 25,
             Color.WHITE);
     if (!classic() && kind != NativeCard.Kind.INPUT)
       title.setTypeface(ui.font, android.graphics.Typeface.BOLD);
     title.setSingleLine(true);
     title.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout caption = console ? new LinearLayout(parent.getContext()) : null;
     FrameLayout.LayoutParams titleLayout;
-    if (classic()) {
+    if (console) {
+      caption.setOrientation(LinearLayout.VERTICAL);
+      caption.setPadding(ui.px(18), 0, ui.px(18), ui.px(24));
+      title.setSingleLine(false);
+      title.setMaxLines(2);
+      caption.addView(title, new LinearLayout.LayoutParams(-1, -2));
+      artwork.addView(caption, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    } else if (classic()) {
       titleLayout = new FrameLayout.LayoutParams(width(), ui.px(28));
       titleLayout.topMargin = reservedArtHeight() + ui.px(17);
       card.addView(title, titleLayout);
@@ -307,11 +336,16 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
       titleLayout.bottomMargin = ui.px(48);
       artwork.addView(title, titleLayout);
     }
-    TextView subtitle = ui.text("", 18, classic() ? NativeUi.MUTED : 0xffdedee1);
+    TextView subtitle = ui.text("", console ? 22 : 18, classic() ? NativeUi.MUTED : 0xffdedee1);
     subtitle.setSingleLine(true);
     subtitle.setEllipsize(TextUtils.TruncateAt.END);
     FrameLayout.LayoutParams subtitleLayout;
-    if (classic()) {
+    if (console) {
+      subtitle.setSingleLine(false);
+      subtitle.setMaxLines(2);
+      subtitle.setPadding(0, ui.px(7), 0, 0);
+      caption.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
+    } else if (classic()) {
       subtitleLayout = new FrameLayout.LayoutParams(width(), ui.px(25));
       subtitleLayout.topMargin = reservedArtHeight() + ui.px(50);
       card.addView(subtitle, subtitleLayout);
@@ -320,13 +354,14 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
           new FrameLayout.LayoutParams(
               width() - ui.px(36), ui.px(27), Gravity.BOTTOM | Gravity.START);
       subtitleLayout.leftMargin = ui.px(18);
-      subtitleLayout.bottomMargin = ui.px(18);
+      subtitleLayout.bottomMargin = ui.px(console ? 22 : 18);
       artwork.addView(subtitle, subtitleLayout);
     }
     ProgressBar progress =
         new ProgressBar(parent.getContext(), null, android.R.attr.progressBarStyleHorizontal);
     progress.setMax(100);
-    progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffe5c89f));
+    progress.setProgressTintList(
+        android.content.res.ColorStateList.valueOf(console ? 0xffaadeff : 0xffe5c89f));
     FrameLayout.LayoutParams progressLayout =
         new FrameLayout.LayoutParams(-1, ui.px(5), Gravity.BOTTOM);
     artwork.addView(progress, progressLayout);
@@ -367,11 +402,11 @@ final class NativeCardAdapter extends ListAdapter<NativeCard, NativeCardAdapter.
               : R.string.media_film);
     holder.title.setText(card.title);
     holder.title.setVisibility(View.VISIBLE);
-    holder.subtitle.setText(card.subtitle);
+    holder.subtitle.setText(console ? card.consoleSubtitle() : card.subtitle);
     holder.subtitle.setVisibility(
         kind == NativeCard.Kind.INPUT
             ? View.GONE
-            : card.subtitle == null || card.subtitle.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+            : holder.subtitle.length() == 0 ? View.INVISIBLE : View.VISIBLE);
     holder.itemView.setEnabled(card.enabled);
     holder.itemView.setFocusable(card.enabled);
     holder.itemView.setAlpha(card.enabled ? 1f : .45f);
